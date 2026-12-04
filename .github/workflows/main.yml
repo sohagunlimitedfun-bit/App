@@ -1,4 +1,3 @@
-
 name: Build Payment SMS APK
 
 on:
@@ -6,6 +5,9 @@ on:
   push:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -22,7 +24,27 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Prepare Android Project
+        run: |
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/res/mipmap
+          mkdir -p app/src/main/java/com/noapara/paymentsms
+
+          cp build.gradle app/build.gradle
+          cp AndroidManifest.xml app/src/main/AndroidManifest.xml
+          cp MainActivity.java app/src/main/java/com/noapara/paymentsms/MainActivity.java
+          cp index.html app/src/main/assets/index.html
+          cp ic_launcher.png app/src/main/res/mipmap/ic_launcher.png
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -36,4 +58,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Payment-SMS-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: app/build/outputs/apk/debug/app-debug.apk
