@@ -87,7 +87,7 @@ const SERVER_URL='http://192.168.0.182:3000';
 const INBOX_KEY='noapara_payment_inbox_v1';
 const BASELINE_KEY='noapara_payment_baseline_v1';
 let inboxItems=JSON.parse(localStorage.getItem(INBOX_KEY)||'[]');
-let baseline=JSON.parse(localStorage.getItem(BASELINE_KEY)||'null');
+let inboxItems=JSON.parse(localStorage.getItem(INBOX_KEY)||'[]');
 let pendingPrints={};
 function saveInbox(){localStorage.setItem(INBOX_KEY,JSON.stringify(inboxItems));}
 function showPanel(which){
