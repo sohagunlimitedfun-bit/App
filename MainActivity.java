@@ -65,8 +65,10 @@ public class MainActivity extends Activity {
                     @Override
                     public void onPageFinished(WebView view, String url) {
                         PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                        // কাগজের সাইজ জোর করে A4 করা হচ্ছে না।
+                        // প্রিন্টার/প্রিন্ট সার্ভিস নিজের উপযুক্ত পেপার সাইজ বেছে নেবে।
                         PrintAttributes attributes = new PrintAttributes.Builder()
-                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                                 .build();
                         PrintJob job = manager.print(
                                 "Noapara Payment Receipt",
@@ -85,14 +87,27 @@ public class MainActivity extends Activity {
         handler.postDelayed(() -> {
             if (job.isCompleted()) {
                 sendPrintResult(token, true);
+                cleanupPrintWebView();
             } else if (job.isFailed() || job.isCancelled()) {
                 sendPrintResult(token, false);
+                cleanupPrintWebView();
             } else if (System.currentTimeMillis() - startedAt > 10 * 60 * 1000L) {
                 sendPrintResult(token, false);
+                cleanupPrintWebView();
             } else {
                 watchPrintJob(job, token, startedAt);
             }
         }, 1000);
+    }
+
+    private void cleanupPrintWebView() {
+        if (printWebView != null) {
+            try {
+                printWebView.stopLoading();
+                printWebView.destroy();
+            } catch (Exception ignored) { }
+            printWebView = null;
+        }
     }
 
     private void sendPrintResult(String token, boolean success) {

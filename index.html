@@ -184,12 +184,15 @@ async function refreshInbox(showMessage){
   const response=await fetch(SERVER_URL+'/api/data',{method:'GET',cache:'no-store'});
   if(!response.ok)throw new Error('HTTP '+response.status);
   const result=await response.json();
-  if(!result.success||!result.data)throw new Error('সার্ভারে ডেটা পাওয়া যায়নি');
+  // response {success:true,data:{...}} অথবা সরাসরি {...} — দুই ধরনই গ্রহণ করবে।
+  const payload=result&&result.data&&typeof result.data==='object'?result.data:result;
+  if(!payload||typeof payload!=='object'||!payload.invoices)throw new Error('সার্ভারে ইনভয়েস ডেটা পাওয়া যায়নি');
   if(baseline===null){
    const seed={};
-   Object.entries(result.data.invoices||{}).forEach(([key,inv])=>{seed[key]={paid:numeric(inv?.paidAmount??inv?.paid_amount),status:isPaid(inv)};});
+   Object.entries(payload.invoices||{}).forEach(([key,inv])=>{seed[key]={paid:numeric(inv?.paidAmount??inv?.paid_amount),status:isPaid(inv)};});
    baseline=seed;safeStore(BASELINE_KEY,baseline);
-  }else receiveSnapshot(result.data);
+   renderInbox();
+  }else receiveSnapshot(payload);
   status.textContent='সার্ভার সংযুক্ত • শেষ আপডেট: '+new Date().toLocaleTimeString('bn-BD');
   if(showMessage)alert('ইনবক্স আপডেট হয়েছে');
  }catch(e){
