@@ -232,13 +232,33 @@ function renderInbox(){
   actions.append(print,del);card.append(actions);root.append(card);
  });
 }
+function getReceiptMonthYear(item){
+ const key=String(item.invoiceKey||'');
+ const parts=key.toLowerCase().split(/[_\-\s]+/).filter(Boolean);
+ let rawMonth=item.month??item.monthName??item.billMonth??item.bill_month??'';
+ let rawYear=item.year??item.billYear??item.bill_year??'';
+ if(!rawYear){const y=parts.find(p=>/^20\d{2}$/.test(p));if(y)rawYear=y;}
+ if(!rawMonth){rawMonth=parts.find(p=>/^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|jun(e)?|jul(y)?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)$/.test(p))||'';}
+ const names=['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'];
+ const numericMonth=Number(rawMonth);
+ let monthName='';
+ if(rawMonth!==''&&Number.isInteger(numericMonth)&&numericMonth>=1&&numericMonth<=12)monthName=names[numericMonth-1];
+ else if(rawMonth!==''){
+  const m=String(rawMonth).trim().toLowerCase();
+  const aliases={january:0,jan:0,february:1,feb:1,march:2,mar:2,april:3,apr:3,may:4,june:5,jun:5,july:6,jul:6,august:7,aug:7,september:8,sep:8,sept:8,october:9,oct:9,november:10,nov:10,december:11,dec:11,'জানুয়ারি':0,'জানুয়ারি':0,'ফেব্রুয়ারি':1,'ফেব্রুয়ারি':1,'মার্চ':2,'এপ্রিল':3,'মে':4,'জুন':5,'জুলাই':6,'আগস্ট':7,'সেপ্টেম্বর':8,'অক্টোবর':9,'নভেম্বর':10,'ডিসেম্বর':11};
+  if(Object.prototype.hasOwnProperty.call(aliases,m))monthName=names[aliases[m]];
+  else monthName=String(rawMonth);
+ }
+ return [monthName,rawYear].filter(Boolean).join(' ');
+}
+
 function receiptHtml(item){
  const esc=escapeHtml;
  const paid=numeric(item.paidAmount);
  const bill=numeric(item.billAmount);
  const due=Math.max(0,bill-paid);
  const date=new Date(item.date).toLocaleDateString('bn-BD');
- const monthYear=[item.month,item.year].filter(Boolean).join(' ');
+ const monthYear=getReceiptMonthYear(item);
  return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+
  ' @page{size:auto;margin:0}*{box-sizing:border-box}body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;margin:0;padding:8px;font-size:12px}main{width:100%;max-width:320px;margin:0 auto;padding:8px 6px}header{text-align:center;border-bottom:1px dashed #444;padding:0 0 9px;margin-bottom:9px}h2{font-size:18px;margin:0 0 3px}header p{font-size:11px;margin:0}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:12px;margin:7px 0}.row span:first-child{flex:0 0 auto}.row b,.row strong{text-align:right;overflow-wrap:anywhere}.rule{border-top:1px dashed #777;margin:9px 0}.section-title{text-align:center;font-weight:700;margin:8px 0}.total{border-top:1px solid #333;padding-top:8px;margin-top:9px;font-size:14px;font-weight:700}.paid{font-weight:700}.foot{text-align:center;border-top:1px dashed #777;margin-top:12px;padding-top:9px;font-size:11px}</style></head><body><main>'+
  '<header><h2>নোয়াপাড়া বাজার</h2><p>বিল / পেমেন্ট রসিদ</p></header>'+
