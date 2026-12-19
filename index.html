@@ -104,26 +104,60 @@ function getShopForInvoice(key,inv,shops){
  return (shops||[]).find(s=>String(s.id)===sid)||{};
 }
 function receiveSnapshot(data){
- const invoices=data?.invoices||{}; const shops=data?.shops||[];
- const current={};
- Object.entries(invoices).forEach(([key,inv])=>{
-   if(!inv||typeof inv!=='object')return;
-   const paid=numeric(inv.paidAmount??inv.paid_amount);
-   const status=isPaid(inv);
-   current[key]={paid,status};
-   if(baseline && baseline[key]){
-     const old=baseline[key];
-     const increased=paid>numeric(old.paid);
-     const becamePaid=status&&!old.status;
-     if((increased||becamePaid)&&paid>0){
-       const shop=getShopForInvoice(key,inv,shops);
-       const unique=key+'_'+paid+'_'+String(inv.updatedAt||inv.updated_at||'');
-       if(!inboxItems.some(x=>x.id===unique)){
-         inboxItems.unshift({id:unique,invoiceKey:key,shopName:shop.name||shop.owner||'দোকানের নাম পাওয়া যায়নি',owner:shop.owner||'',businessType:shop.businessType||'',billAmount:numeric(inv.billAmount??inv.bill_amount),paidAmount:paid,status:inv.status||'Paid',month:inv.month||'',year:inv.year||'',date:inv.paidAt||inv.paid_at||inv.updatedAt||inv.updated_at||new Date().toISOString(),printed:false,createdAt:Date.now()});
-       }
-     }
-   }
- });
+  const invoices=data?.invoices||{};
+  const shops=data?.shops||[];
+  const current={};
+
+  Object.entries(invoices).forEach(([key,inv])=>{
+    if(!inv||typeof inv!=='object')return;
+
+    const paid=numeric(inv.paidAmount??inv.paid_amount);
+    const status=isPaid(inv);
+
+    current[key]={paid,status};
+
+    const hasOld=!!baseline&&
+      Object.prototype.hasOwnProperty.call(baseline,key);
+
+    const old=hasOld?baseline[key]:null;
+
+    const isNewPaidInvoice=!hasOld&&status&&paid>0;
+    const increased=hasOld&&paid>numeric(old.paid);
+    const becamePaid=hasOld&&status&&!old.status;
+
+    if(isNewPaidInvoice||((increased||becamePaid)&&paid>0)){
+      const shop=getShopForInvoice(key,inv,shops);
+
+      const unique=key+'_'+paid+'_'+
+        String(inv.updatedAt||inv.updated_at||'');
+
+      if(!inboxItems.some(x=>x.id===unique)){
+        inboxItems.unshift({
+          id:unique,
+          invoiceKey:key,
+          shopName:shop.name||shop.owner||'দোকানের নাম পাওয়া যায়নি',
+          owner:shop.owner||'',
+          businessType:shop.businessType||'',
+          billAmount:numeric(inv.billAmount??inv.bill_amount),
+          paidAmount:paid,
+          status:inv.status||'Paid',
+          month:inv.month||'',
+          year:inv.year||'',
+          date:inv.paidAt||inv.paid_at||
+            inv.updatedAt||inv.updated_at||
+            new Date().toISOString(),
+          printed:false,
+          createdAt:Date.now()
+        });
+      }
+    }
+  });
+
+  baseline=current;
+  localStorage.setItem(BASELINE_KEY,JSON.stringify(baseline));
+  saveInbox();
+  renderInbox();
+}
  baseline=current;
  localStorage.setItem(BASELINE_KEY,JSON.stringify(baseline));
  saveInbox(); renderInbox();
