@@ -6,7 +6,10 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.print.PrintAttributes;
+import android.print.PrintJob;
 import android.print.PrintManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -15,107 +18,88 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
-
     private WebView webView;
     private WebView printWebView;
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         webView = new WebView(this);
         setContentView(webView);
-
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setAllowFileAccess(true);
+        webView.getSettings().setAllowUniversalAccessFromFileURLs(true);
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient());
-
-        webView.addJavascriptInterface(
-            new AndroidBridge(), "AndroidBridge"
-        );
-
+        webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/index.html");
     }
 
     public class AndroidBridge {
-
         @JavascriptInterface
         public void copyText(String text) {
             runOnUiThread(() -> {
-                ClipboardManager clipboard =
-                    (ClipboardManager) getSystemService(
-                        Context.CLIPBOARD_SERVICE
-                    );
-
-                clipboard.setPrimaryClip(
-                    ClipData.newPlainText("Payment SMS", text)
-                );
-
-                Toast.makeText(
-                    MainActivity.this,
-                    "SMS কপি হয়েছে",
-                    Toast.LENGTH_SHORT
-                ).show();
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Payment SMS", text));
+                Toast.makeText(MainActivity.this, "SMS কপি হয়েছে", Toast.LENGTH_SHORT).show();
             });
         }
 
         @JavascriptInterface
         public void shareText(String text) {
             runOnUiThread(() -> {
-                Intent intent =
-                    new Intent(Intent.ACTION_SEND);
-
+                Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType("text/plain");
                 intent.putExtra(Intent.EXTRA_TEXT, text);
-
-                startActivity(
-                    Intent.createChooser(intent, "SMS শেয়ার করুন")
-                );
+                startActivity(Intent.createChooser(intent, "SMS শেয়ার করুন"));
             });
         }
 
         @JavascriptInterface
-        public void printHtml(String html) {
+        public void printHtml(String html, String token) {
             runOnUiThread(() -> {
                 printWebView = new WebView(MainActivity.this);
-
                 printWebView.setWebViewClient(new WebViewClient() {
                     @Override
-                    public void onPageFinished(
-                        WebView view, String url
-                    ) {
-                        PrintManager manager =
-                            (PrintManager) getSystemService(
-                                Context.PRINT_SERVICE
-                            );
-
-                        PrintAttributes attributes =
-                            new PrintAttributes.Builder()
-                                .setMediaSize(
-                                    PrintAttributes.MediaSize.ISO_A4
-                                )
+                    public void onPageFinished(WebView view, String url) {
+                        PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                        PrintAttributes attributes = new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
                                 .build();
-
-                        manager.print(
-                            "Noapara Payment Receipt",
-                            printWebView.createPrintDocumentAdapter(
-                                "Noapara Payment Receipt"
-                            ),
-                            attributes
+                        PrintJob job = manager.print(
+                                "Noapara Payment Receipt",
+                                printWebView.createPrintDocumentAdapter("Noapara Payment Receipt"),
+                                attributes
                         );
+                        watchPrintJob(job, token, System.currentTimeMillis());
                     }
                 });
-
-                printWebView.loadDataWithBaseURL(
-                    null,
-                    html,
-                    "text/html",
-                    "UTF-8",
-                    null
-                );
+                printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
             });
         }
+    }
+
+    private void watchPrintJob(PrintJob job, String token, long startedAt) {
+        handler.postDelayed(() -> {
+            if (job.isCompleted()) {
+                sendPrintResult(token, true);
+            } else if (job.isFailed() || job.isCancelled()) {
+                sendPrintResult(token, false);
+            } else if (System.currentTimeMillis() - startedAt > 10 * 60 * 1000L) {
+                sendPrintResult(token, false);
+            } else {
+                watchPrintJob(job, token, startedAt);
+            }
+        }, 1000);
+    }
+
+    private void sendPrintResult(String token, boolean success) {
+        if (webView == null) return;
+        String safeToken = token == null ? "" : token.replace("\\", "").replace("'", "");
+        String js = "window.onNativePrintResult && window.onNativePrintResult('" + safeToken + "'," + success + ");";
+        webView.evaluateJavascript(js, null);
     }
 
     @Override

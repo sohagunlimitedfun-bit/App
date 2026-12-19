@@ -18,9 +18,13 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 .month-item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#e2e8f0;color:#1e293b;padding:7px 10px;border-radius:12px;font-size:14px}.month-item .amount{width:112px;padding:7px 9px;font-size:15px;margin:0}.month-item .month-name{font-weight:600}
 #printReceipt{display:none}
 @media print{body{background:#fff;padding:0;color:#111}body>*{display:none!important}#printReceipt{display:block!important;max-width:320px;margin:0 auto;padding:14px 12px;font-family:system-ui,'Noto Sans Bengali',sans-serif;color:#111}#printReceipt .receipt-head{text-align:center;border-bottom:1px dashed #555;padding-bottom:10px;margin-bottom:10px}#printReceipt h2{font-size:19px;margin:0 0 3px;color:#111}#printReceipt .receipt-sub{font-size:12px;margin:0;color:#333}#printReceipt .receipt-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin:6px 0}#printReceipt .receipt-label{color:#333}#printReceipt .receipt-months{border-top:1px dashed #777;border-bottom:1px dashed #777;padding:8px 0;margin:10px 0}#printReceipt .receipt-month{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:3px 0}#printReceipt .receipt-total{font-weight:700;font-size:15px;border-top:1px solid #333;padding-top:8px;margin-top:8px}#printReceipt .receipt-foot{text-align:center;font-size:11px;margin-top:14px;border-top:1px dashed #777;padding-top:9px}}
+
+.tabs{display:flex;gap:8px;max-width:560px;margin:0 auto 12px}.tabs button{flex:1}.tabs button.active{background:#14532d}.inbox-card{background:#f8fafc;border:1px solid #dbe3ec;border-radius:12px;padding:13px;margin:10px 0}.inbox-top{display:flex;gap:8px;align-items:flex-start}.inbox-top input{width:auto;margin-top:4px}.inbox-meta{font-size:13px;color:#64748b;margin-top:5px}.inbox-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.inbox-actions button{flex:1}.status-printed{color:#15803d;font-weight:700}.status-unprinted{color:#b91c1c;font-weight:700}.muted{color:#64748b}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.toolbar button{flex:1}.empty{padding:24px;text-align:center;color:#64748b;background:#f8fafc;border-radius:12px}.hidden{display:none!important}
 </style>
 </head>
-<body><main>
+<body>
+<div class="tabs"><button id="tabMaker" class="active" onclick="showPanel('maker')">SMS Maker</button><button id="tabInbox" onclick="showPanel('inbox')">Payment Inbox</button></div>
+<main id="makerPanel">
 <h2>নোয়াপাড়া বাজার</h2><p class="sub">Payment SMS Maker</p>
 <label>দোকানদারের নাম</label><input id="name" placeholder="নাম লিখুন">
 <label>ব্যবসার ধরন</label><input id="business" placeholder="যেমন: মুদি দোকান">
@@ -36,6 +40,12 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 <label>তারিখ</label><input id="date" type="date">
 <label>SMS Preview</label><div class="preview" id="preview"></div>
 <div class="actions"><button onclick="copySms()">Copy</button><button class="secondary" onclick="shareSms()">Share</button><button class="print" onclick="printSms()">Print</button></div>
+</main>
+<main id="inboxPanel" class="hidden">
+<h2>Payment Inbox</h2><p class="sub">ওয়েবসাইটে Paid করা বিল এখানে দেখা যাবে</p>
+<div class="toolbar"><button type="button" onclick="refreshInbox(true)">রিফ্রেশ</button><button type="button" class="secondary" onclick="deleteSelected()">নির্বাচিত মুছুন</button><button type="button" class="print" onclick="selectAllInbox()">সব নির্বাচন</button></div>
+<div id="connectionStatus" class="inbox-meta">সার্ভারের সঙ্গে সংযোগ হচ্ছে...</div>
+<div id="inboxList"></div>
 </main>
 <section id="printReceipt" aria-hidden="true"></section>
 <script>
@@ -67,9 +77,116 @@ function printSms(){
  '<div class="receipt-row receipt-total"><span>মোট</span><strong>৳ '+total.toLocaleString('bn-BD')+'</strong></div>'+
  '<div class="receipt-foot">ধন্যবাদ<br>নোয়াপাড়া বাজার</div>';
  const printHtml='<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;padding:12px}#printReceipt{max-width:320px;margin:0 auto;padding:14px 12px}.receipt-head{text-align:center;border-bottom:1px dashed #555;padding-bottom:10px;margin-bottom:10px}h2{font-size:19px;margin:0 0 3px}.receipt-sub{font-size:12px;margin:0}.receipt-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin:6px 0}.receipt-label{color:#333}.receipt-months{border-top:1px dashed #777;border-bottom:1px dashed #777;padding:8px 0;margin:10px 0}.receipt-month{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:3px 0}.receipt-total{font-weight:700;font-size:15px;border-top:1px solid #333;padding-top:8px;margin-top:8px}.receipt-foot{text-align:center;font-size:11px;margin-top:14px;border-top:1px dashed #777;padding-top:9px}</style></head><body><section id="printReceipt">'+receipt.innerHTML+'</section></body></html>';
- if(window.AndroidBridge && AndroidBridge.printHtml) AndroidBridge.printHtml(printHtml);
- else window.print();
+ if(window.AndroidBridge && AndroidBridge.printHtml) {
+   const token='sms-'+Date.now(); pendingPrints[token]={type:'sms'}; AndroidBridge.printHtml(printHtml,token);
+ } else window.print();
 }
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+
+const SERVER_URL='http://192.168.0.182:3000';
+const INBOX_KEY='noapara_payment_inbox_v1';
+const BASELINE_KEY='noapara_payment_baseline_v1';
+let inboxItems=JSON.parse(localStorage.getItem(INBOX_KEY)||'[]');
+let baseline=JSON.parse(localStorage.getItem(BASELINE_KEY)||'null');
+let pendingPrints={};
+function saveInbox(){localStorage.setItem(INBOX_KEY,JSON.stringify(inboxItems));}
+function showPanel(which){
+ $('makerPanel').classList.toggle('hidden',which!=='maker');
+ $('inboxPanel').classList.toggle('hidden',which!=='inbox');
+ $('tabMaker').classList.toggle('active',which==='maker');
+ $('tabInbox').classList.toggle('active',which==='inbox');
+ if(which==='inbox') refreshInbox(false);
+}
+function numeric(v){const n=Number(v);return Number.isFinite(n)?n:0;}
+function isPaid(inv){return String(inv?.status||'').toLowerCase().replace(/\s/g,'')==='paid';}
+function getShopForInvoice(key,inv,shops){
+ const sid=String(inv?.shopId??inv?.shop_id??String(key).split('_')[0]);
+ return (shops||[]).find(s=>String(s.id)===sid)||{};
+}
+function receiveSnapshot(data){
+ const invoices=data?.invoices||{}; const shops=data?.shops||[];
+ const current={};
+ Object.entries(invoices).forEach(([key,inv])=>{
+   if(!inv||typeof inv!=='object')return;
+   const paid=numeric(inv.paidAmount??inv.paid_amount);
+   const status=isPaid(inv);
+   current[key]={paid,status};
+   if(baseline && baseline[key]){
+     const old=baseline[key];
+     const increased=paid>numeric(old.paid);
+     const becamePaid=status&&!old.status;
+     if((increased||becamePaid)&&paid>0){
+       const shop=getShopForInvoice(key,inv,shops);
+       const unique=key+'_'+paid+'_'+String(inv.updatedAt||inv.updated_at||'');
+       if(!inboxItems.some(x=>x.id===unique)){
+         inboxItems.unshift({id:unique,invoiceKey:key,shopName:shop.name||shop.owner||'দোকানের নাম পাওয়া যায়নি',owner:shop.owner||'',businessType:shop.businessType||'',billAmount:numeric(inv.billAmount??inv.bill_amount),paidAmount:paid,status:inv.status||'Paid',month:inv.month||'',year:inv.year||'',date:inv.paidAt||inv.paid_at||inv.updatedAt||inv.updated_at||new Date().toISOString(),printed:false,createdAt:Date.now()});
+       }
+     }
+   }
+ });
+ baseline=current;
+ localStorage.setItem(BASELINE_KEY,JSON.stringify(baseline));
+ saveInbox(); renderInbox();
+}
+async function refreshInbox(showMessage){
+ const status=$('connectionStatus');
+ try{
+   const response=await fetch(SERVER_URL+'/api/data',{method:'GET',cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const result=await response.json();
+   if(!result.success||!result.data)throw new Error('সার্ভারে ডেটা পাওয়া যায়নি');
+   if(baseline===null){
+     const seed={};
+     Object.entries(result.data.invoices||{}).forEach(([key,inv])=>{seed[key]={paid:numeric(inv?.paidAmount??inv?.paid_amount),status:isPaid(inv)};});
+     baseline=seed;localStorage.setItem(BASELINE_KEY,JSON.stringify(baseline));
+   }else receiveSnapshot(result.data);
+   status.textContent='সার্ভার সংযুক্ত • শেষ আপডেট: '+new Date().toLocaleTimeString('bn-BD');
+   if(showMessage) alert('ইনবক্স আপডেট হয়েছে');
+ }catch(e){status.textContent='সার্ভারে সংযোগ হয়নি। ট্যাবলেট ও ফোন একই Wi-Fi-তে আছে কি না দেখুন। ('+e.message+')';}
+}
+function renderInbox(){
+ const root=$('inboxList');if(!root)return;root.innerHTML='';
+ if(!inboxItems.length){root.innerHTML='<div class="empty">এখনো কোনো নতুন Paid বিল আসেনি। ওয়েবসাইটে নতুন বিল Paid হলে এখানে দেখা যাবে।</div>';return;}
+ inboxItems.forEach(item=>{
+   const card=document.createElement('div');card.className='inbox-card';
+   const top=document.createElement('div');top.className='inbox-top';
+   const check=document.createElement('input');check.type='checkbox';check.className='inbox-check';check.value=item.id;
+   const info=document.createElement('div');info.style.flex='1';
+   const name=document.createElement('strong');name.textContent=item.shopName||'দোকান';
+   const meta=document.createElement('div');meta.className='inbox-meta';meta.textContent='বিল: '+item.invoiceKey+' • পরিশোধ: ৳ '+numeric(item.paidAmount).toLocaleString('bn-BD');
+   const date=document.createElement('div');date.className='inbox-meta';date.textContent='তারিখ: '+new Date(item.date).toLocaleString('bn-BD');
+   const state=document.createElement('div');state.className=item.printed?'status-printed':'status-unprinted';state.textContent=item.printed?'প্রিন্ট হয়েছে':'প্রিন্ট হয়নি';
+   info.append(name,meta,date,state);top.append(check,info);card.append(top);
+   const actions=document.createElement('div');actions.className='inbox-actions';
+   const print=document.createElement('button');print.textContent='রসিদ প্রিন্ট';print.onclick=()=>printInboxReceipt(item.id);
+   const del=document.createElement('button');del.className='print';del.textContent='ডিলিট';del.onclick=()=>deleteInboxItem(item.id);
+   actions.append(print,del);card.append(actions);root.append(card);
+ });
+}
+function receiptHtml(item){
+ const esc=escapeHtml;
+ return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;color:#111;padding:12px}main{max-width:320px;margin:auto}header{text-align:center;border-bottom:1px dashed #444;padding-bottom:9px}h2{font-size:18px;margin:0}p{font-size:12px;margin:4px 0}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:9px 0}.total{border-top:1px solid #333;padding-top:9px;font-weight:bold}</style></head><body><main><header><h2>নোয়াপাড়া বাজার</h2><p>পেমেন্ট রসিদ</p></header><div class="row"><span>দোকানদার</span><b>'+esc(item.shopName)+'</b></div><div class="row"><span>বিল আইডি</span><b>'+esc(item.invoiceKey)+'</b></div><div class="row"><span>তারিখ</span><span>'+esc(new Date(item.date).toLocaleDateString('bn-BD'))+'</span></div><div class="row total"><span>পরিশোধিত</span><b>৳ '+numeric(item.paidAmount).toLocaleString('bn-BD')+'</b></div><p style="text-align:center;margin-top:18px">ধন্যবাদ</p></main></body></html>';
+}
+function printInboxReceipt(id){
+ const item=inboxItems.find(x=>x.id===id);if(!item)return;
+ const token='inbox-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+ pendingPrints[token]={type:'inbox',id};
+ if(window.AndroidBridge&&AndroidBridge.printHtml)AndroidBridge.printHtml(receiptHtml(item),token);
+ else {alert('এই অ্যাপে নেটিভ প্রিন্ট সুবিধা পাওয়া যায়নি।');delete pendingPrints[token];}
+}
+window.onNativePrintResult=function(token,success){
+ const pending=pendingPrints[token];if(!pending)return;delete pendingPrints[token];
+ if(pending.type==='inbox'){
+   const item=inboxItems.find(x=>x.id===pending.id);
+   if(item&&success){item.printed=true;saveInbox();renderInbox();}
+   alert(success?'প্রিন্ট সম্পন্ন হয়েছে':'প্রিন্ট সম্পন্ন হয়নি');
+ }else alert(success?'প্রিন্ট সম্পন্ন হয়েছে':'প্রিন্ট সম্পন্ন হয়নি');
+};
+function deleteInboxItem(id){if(!confirm('এই ইনবক্স আইটেমটি মুছে ফেলবেন?'))return;inboxItems=inboxItems.filter(x=>x.id!==id);saveInbox();renderInbox();}
+function selectAllInbox(){document.querySelectorAll('.inbox-check').forEach(c=>c.checked=true);}
+function deleteSelected(){const ids=[...document.querySelectorAll('.inbox-check:checked')].map(c=>c.value);if(!ids.length){alert('আগে আইটেম নির্বাচন করুন');return;}if(!confirm(ids.length+'টি আইটেম মুছে ফেলবেন?'))return;inboxItems=inboxItems.filter(x=>!ids.includes(x.id));saveInbox();renderInbox();}
+renderInbox();
+setInterval(()=>{if(document.visibilityState==='visible')refreshInbox(false);},15000);
+
 update();
 </script></body></html>
