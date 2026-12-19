@@ -144,6 +144,12 @@ function getShopForInvoice(key,inv,shops){
  const sid=String(inv?.shopId??inv?.shop_id??String(key).split('_')[0]);
  return (shops||[]).find(s=>String(s.id)===sid)||{};
 }
+function getShopSerial(shop){
+ const value=shop?.serialNo??shop?.serial_no??shop?.serial??shop?.serialNumber??shop?.shopSerial??shop?.shop_no??shop?.shopNo;
+ if(value!==undefined&&value!==null&&String(value).trim()!=='')return String(value).trim();
+ const id=shop?.id;
+ return id!==undefined&&id!==null?String(id).padStart(2,'0'):'';
+}
 function receiveSnapshot(data){
  const invoices=data?.invoices||{};
  const shops=data?.shops||[];
@@ -163,7 +169,7 @@ function receiveSnapshot(data){
    const unique=key+'_'+paid+'_'+String(inv.updatedAt||inv.updated_at||'');
    if(!inboxItems.some(x=>x.id===unique)){
     inboxItems.unshift({
-     id:unique,invoiceKey:key,shopName:shop.name||shop.owner||'দোকানের নাম পাওয়া যায়নি',
+     id:unique,invoiceKey:key,serialNo:getShopSerial(shop),shopName:shop.name||shop.owner||'দোকানের নাম পাওয়া যায়নি',
      owner:shop.owner||'',businessType:shop.businessType||'',
      billAmount:numeric(inv.billAmount??inv.bill_amount),paidAmount:paid,
      status:inv.status||'Paid',month:inv.month||'',year:inv.year||'',
@@ -171,6 +177,14 @@ function receiveSnapshot(data){
      printed:false,createdAt:Date.now()
     });
    }
+  }
+ });
+ inboxItems.forEach(item=>{
+  if(!item.serialNo){
+   const shop=getShopForInvoice(item.invoiceKey,{},shops);
+   item.serialNo=getShopSerial(shop);
+   if(!item.owner)item.owner=shop.owner||'';
+   if(!item.businessType)item.businessType=shop.businessType||'';
   }
  });
  baseline=current;
@@ -208,7 +222,7 @@ function renderInbox(){
   const check=document.createElement('input');check.type='checkbox';check.className='inbox-check';check.value=item.id;check.setAttribute('aria-label','এই বিল নির্বাচন করুন');
   const info=document.createElement('div');info.style.flex='1';
   const name=document.createElement('strong');name.textContent=item.shopName||'দোকান';
-  const meta=document.createElement('div');meta.className='inbox-meta';meta.textContent='বিল: '+item.invoiceKey+' • পরিশোধ: ৳ '+numeric(item.paidAmount).toLocaleString('bn-BD');
+  const meta=document.createElement('div');meta.className='inbox-meta';meta.textContent='বিল আইডি: '+(item.serialNo||'—')+' • পরিশোধ: ৳ '+numeric(item.paidAmount).toLocaleString('bn-BD');
   const date=document.createElement('div');date.className='inbox-meta';date.textContent='তারিখ: '+new Date(item.date).toLocaleString('bn-BD');
   const state=document.createElement('div');state.className=item.printed?'status-printed':'status-unprinted';state.textContent=item.printed?'প্রিন্ট হয়েছে':'প্রিন্ট হয়নি';
   info.append(name,meta,date,state);top.append(check,info);card.append(top);
@@ -220,7 +234,27 @@ function renderInbox(){
 }
 function receiptHtml(item){
  const esc=escapeHtml;
- return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;padding:12px}main{max-width:320px;margin:auto}header{text-align:center;border-bottom:1px dashed #444;padding-bottom:9px}h2{font-size:18px;margin:0}p{font-size:12px;margin:4px 0}.row{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:9px 0}.total{border-top:1px solid #333;padding-top:9px;font-weight:bold}</style></head><body><main><header><h2>নোয়াপাড়া বাজার</h2><p>পেমেন্ট রসিদ</p></header><div class="row"><span>দোকানদার</span><b>'+esc(item.shopName)+'</b></div><div class="row"><span>বিল আইডি</span><b>'+esc(item.invoiceKey)+'</b></div><div class="row"><span>তারিখ</span><span>'+esc(new Date(item.date).toLocaleDateString('bn-BD'))+'</span></div><div class="row total"><span>পরিশোধিত</span><b>৳ '+numeric(item.paidAmount).toLocaleString('bn-BD')+'</b></div><p style="text-align:center;margin-top:18px">ধন্যবাদ</p></main></body></html>';
+ const paid=numeric(item.paidAmount);
+ const bill=numeric(item.billAmount);
+ const due=Math.max(0,bill-paid);
+ const date=new Date(item.date).toLocaleDateString('bn-BD');
+ const monthYear=[item.month,item.year].filter(Boolean).join(' ');
+ return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+
+ ' @page{size:auto;margin:0}*{box-sizing:border-box}body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;margin:0;padding:8px;font-size:12px}main{width:100%;max-width:320px;margin:0 auto;padding:8px 6px}header{text-align:center;border-bottom:1px dashed #444;padding:0 0 9px;margin-bottom:9px}h2{font-size:18px;margin:0 0 3px}header p{font-size:11px;margin:0}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:12px;margin:7px 0}.row span:first-child{flex:0 0 auto}.row b,.row strong{text-align:right;overflow-wrap:anywhere}.rule{border-top:1px dashed #777;margin:9px 0}.section-title{text-align:center;font-weight:700;margin:8px 0}.total{border-top:1px solid #333;padding-top:8px;margin-top:9px;font-size:14px;font-weight:700}.paid{font-weight:700}.foot{text-align:center;border-top:1px dashed #777;margin-top:12px;padding-top:9px;font-size:11px}</style></head><body><main>'+
+ '<header><h2>নোয়াপাড়া বাজার</h2><p>বিল / পেমেন্ট রসিদ</p></header>'+
+ '<div class="row"><span>দোকানদারের নাম</span><b>'+esc(item.owner||item.shopName||'উল্লেখ নেই')+'</b></div>'+
+ '<div class="row"><span>দোকানের নাম</span><b>'+esc(item.shopName||'উল্লেখ নেই')+'</b></div>'+
+ '<div class="row"><span>ব্যবসার ধরন</span><b>'+esc(item.businessType||'উল্লেখ নেই')+'</b></div>'+
+ '<div class="row"><span>বিল আইডি</span><b>'+esc(item.serialNo||'—')+'</b></div>'+
+ '<div class="row"><span>তারিখ</span><b>'+esc(date)+'</b></div>'+
+ (monthYear?'<div class="row"><span>বিলের মাস</span><b>'+esc(monthYear)+'</b></div>':'')+
+ '<div class="rule"></div><div class="section-title">পেমেন্ট বিবরণ</div>'+
+ (bill?'<div class="row"><span>বিলের পরিমাণ</span><b>৳ '+bill.toLocaleString('bn-BD')+'</b></div>':'')+
+ '<div class="row paid"><span>পরিশোধিত</span><b>৳ '+paid.toLocaleString('bn-BD')+'</b></div>'+
+ (bill?'<div class="row"><span>বাকি</span><b>৳ '+due.toLocaleString('bn-BD')+'</b></div>':'')+
+ '<div class="row total"><span>মোট পরিশোধ</span><b>৳ '+paid.toLocaleString('bn-BD')+'</b></div>'+
+ '<div class="row"><span>পেমেন্ট স্ট্যাটাস</span><b>Paid (পরিশোধিত)</b></div>'+
+ '<div class="foot">ধন্যবাদ<br>নোয়াপাড়া বাজার ব্যবসায়ী কমিটি</div></main></body></html>';
 }
 function printInboxReceipt(id){
  const item=inboxItems.find(x=>x.id===id);if(!item)return;
