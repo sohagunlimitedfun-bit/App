@@ -158,10 +158,7 @@ function receiveSnapshot(data){
   saveInbox();
   renderInbox();
 }
- baseline=current;
- localStorage.setItem(BASELINE_KEY,JSON.stringify(baseline));
- saveInbox(); renderInbox();
-}
+
 async function refreshInbox(showMessage){
  const status=$('connectionStatus');
  try{
