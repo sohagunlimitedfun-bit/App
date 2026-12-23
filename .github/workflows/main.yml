@@ -38,6 +38,7 @@ jobs:
           cp AndroidManifest.xml app/src/main/AndroidManifest.xml
           cp MainActivity.java app/src/main/java/com/noapara/paymentsms/MainActivity.java
           cp index.html app/src/main/assets/index.html
+          cp logo.jpg app/src/main/assets/logo.jpg
           cp ic_launcher.png app/src/main/res/mipmap/ic_launcher.png
 
           cat > build.gradle <<'EOF'
