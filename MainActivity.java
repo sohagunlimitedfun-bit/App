@@ -15,12 +15,22 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.os.Build;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private WebView webView;
     private WebView printWebView;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -31,6 +41,7 @@ public class MainActivity extends Activity {
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setAllowFileAccess(true);
         webView.getSettings().setAllowUniversalAccessFromFileURLs(true);
+        webView.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient());
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
@@ -38,6 +49,47 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+        @JavascriptInterface
+        public void fetchUrl(String url, String callbackName) {
+            networkExecutor.execute(() -> {
+                HttpURLConnection connection = null;
+                String body = "";
+                boolean ok = false;
+                try {
+                    URL target = new URL(url);
+                    connection = (HttpURLConnection) target.openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setConnectTimeout(8000);
+                    connection.setReadTimeout(12000);
+                    connection.setUseCaches(false);
+                    int code = connection.getResponseCode();
+                    InputStream stream = (code >= 200 && code < 300) ? connection.getInputStream() : connection.getErrorStream();
+                    if (stream != null) {
+                        StringBuilder result = new StringBuilder();
+                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = reader.readLine()) != null) result.append(line);
+                        }
+                        body = result.toString();
+                    }
+                    ok = code >= 200 && code < 300;
+                    if (!ok) body = "HTTP " + code;
+                } catch (Exception e) {
+                    body = e.getMessage() == null ? "Network error" : e.getMessage();
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+                final boolean success = ok;
+                final String responseBody = body;
+                runOnUiThread(() -> {
+                    if (webView == null) return;
+                    String safeName = callbackName.replaceAll("[^A-Za-z0-9_]", "");
+                    String encoded = org.json.JSONObject.quote(responseBody);
+                    webView.evaluateJavascript("window['" + safeName + "'] && window['" + safeName + "'](" + success + "," + encoded + ");", null);
+                });
+            });
+        }
+
         @JavascriptInterface
         public void copyText(String text) {
             runOnUiThread(() -> {
