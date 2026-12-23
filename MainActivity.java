@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
                         watchPrintJob(job, token, System.currentTimeMillis());
                     }
                 });
-                printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+                printWebView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "UTF-8", null);
             });
         }
     }

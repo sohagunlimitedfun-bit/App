@@ -53,7 +53,8 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 const selected=[];
 const amounts={};
 const $=id=>document.getElementById(id);
-const SERVER_URL='http://192.168.0.182:3000';
+const SERVER_URLS=['http://192.168.0.182:3000','http://100.96.206.93:3000'];
+let activeServerUrl='';
 const INBOX_KEY='noapara_payment_inbox_v1';
 const BASELINE_KEY='noapara_payment_baseline_v1';
 let inboxItems=[];
@@ -116,7 +117,7 @@ function printSms(){
  const total=selected.reduce((sum,m)=>sum+(Number(amounts[m])||0),0);
  const monthRows=selected.map(m=>'<div class="receipt-month"><span>'+escapeHtml(m)+'</span><strong>৳ '+escapeHtml(amounts[m]||'—')+'</strong></div>').join('');
  const receipt=$('printReceipt');
- receipt.innerHTML='<div class="receipt-head"><h2>নোয়াপাড়া বাজার</h2><p class="receipt-sub">বিল/পেমেন্ট বিবরণ</p></div>'+
+ receipt.innerHTML='<div class="receipt-head"><img class="receipt-logo" src="logo.jpg" alt="নোয়াপাড়া বাজার লোগো"><h2>নোয়াপাড়া বাজার</h2><p class="receipt-sub">বিল/পেমেন্ট বিবরণ</p></div>'+
  '<div class="receipt-row"><span class="receipt-label">দোকানদার</span><strong>'+escapeHtml($('name').value||'উল্লেখ নেই')+'</strong></div>'+
  '<div class="receipt-row"><span class="receipt-label">ব্যবসার ধরন</span><span>'+escapeHtml($('business').value||'উল্লেখ নেই')+'</span></div>'+
  '<div class="receipt-row"><span class="receipt-label">বিল আইডি</span><span>'+escapeHtml($('bill').value||'উল্লেখ নেই')+'</span></div>'+
@@ -125,7 +126,7 @@ function printSms(){
  '<div class="receipt-row"><span class="receipt-label">পেমেন্ট স্ট্যাটাস</span><strong>Paid (পরিশোধিত)</strong></div>'+
  '<div class="receipt-row receipt-total"><span>মোট</span><strong>৳ '+total.toLocaleString('bn-BD')+'</strong></div>'+
  '<div class="receipt-foot">ধন্যবাদ<br>নোয়াপাড়া বাজার</div>';
- const printHtml='<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;padding:12px}#printReceipt{max-width:320px;margin:0 auto;padding:14px 12px}.receipt-head{text-align:center;border-bottom:1px dashed #555;padding-bottom:10px;margin-bottom:10px}h2{font-size:19px;margin:0 0 3px}.receipt-sub{font-size:12px;margin:0}.receipt-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin:6px 0}.receipt-label{color:#333}.receipt-months{border-top:1px dashed #777;border-bottom:1px dashed #777;padding:8px 0;margin:10px 0}.receipt-month{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:3px 0}.receipt-total{font-weight:700;font-size:15px;border-top:1px solid #333;padding-top:8px;margin-top:8px}.receipt-foot{text-align:center;font-size:11px;margin-top:14px;border-top:1px dashed #777;padding-top:9px}</style></head><body><section id="printReceipt">'+receipt.innerHTML+'</section></body></html>';
+ const printHtml='<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;padding:12px}#printReceipt{max-width:320px;margin:0 auto;padding:14px 12px}.receipt-head{text-align:center;border-bottom:1px dashed #555;padding-bottom:10px;margin-bottom:10px}.receipt-logo{display:block;width:76px;height:76px;object-fit:contain;margin:0 auto 6px}h2{font-size:19px;margin:0 0 3px}.receipt-sub{font-size:12px;margin:0}.receipt-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin:6px 0}.receipt-label{color:#333}.receipt-months{border-top:1px dashed #777;border-bottom:1px dashed #777;padding:8px 0;margin:10px 0}.receipt-month{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:3px 0}.receipt-total{font-weight:700;font-size:15px;border-top:1px solid #333;padding-top:8px;margin-top:8px}.receipt-foot{text-align:center;font-size:11px;margin-top:14px;border-top:1px dashed #777;padding-top:9px}</style></head><body><section id="printReceipt">'+receipt.innerHTML+'</section></body></html>';
  if(window.AndroidBridge&&typeof AndroidBridge.printHtml==='function'){
   const token='sms-'+Date.now();pendingPrints[token]={type:'sms'};
   try{AndroidBridge.printHtml(printHtml,token);}catch(e){delete pendingPrints[token];alert('প্রিন্ট শুরু করা যায়নি: '+e.message);}
@@ -194,24 +195,35 @@ function receiveSnapshot(data){
 }
 async function refreshInbox(showMessage){
  const status=$('connectionStatus');
- try{
-  const response=await fetch(SERVER_URL+'/api/data',{method:'GET',cache:'no-store'});
-  if(!response.ok)throw new Error('HTTP '+response.status);
-  const result=await response.json();
-  // response {success:true,data:{...}} অথবা সরাসরি {...} — দুই ধরনই গ্রহণ করবে।
-  const payload=result&&result.data&&typeof result.data==='object'?result.data:result;
-  if(!payload||typeof payload!=='object'||!payload.invoices)throw new Error('সার্ভারে ইনভয়েস ডেটা পাওয়া যায়নি');
-  if(baseline===null){
-   const seed={};
-   Object.entries(payload.invoices||{}).forEach(([key,inv])=>{seed[key]={paid:numeric(inv?.paidAmount??inv?.paid_amount),status:isPaid(inv)};});
-   baseline=seed;safeStore(BASELINE_KEY,baseline);
-   renderInbox();
-  }else receiveSnapshot(payload);
-  status.textContent='সার্ভার সংযুক্ত • শেষ আপডেট: '+new Date().toLocaleTimeString('bn-BD');
-  if(showMessage)alert('ইনবক্স আপডেট হয়েছে');
- }catch(e){
-  status.textContent='সার্ভারে সংযোগ হয়নি। ট্যাবলেট ও ফোন একই Wi-Fi-তে আছে কি না দেখুন। ('+e.message+')';
+ let lastError='অজানা সমস্যা';
+ for(const baseUrl of SERVER_URLS){
+  try{
+   // প্রথমে বাসার Wi-Fi, সেটি না পেলে Tailscale দিয়ে চেষ্টা করবে।
+   const controller=typeof AbortController!=='undefined'?new AbortController():null;
+   const timeout=controller?setTimeout(()=>controller.abort(),5000):null;
+   let response;
+   try{response=await fetch(baseUrl+'/api/data',{method:'GET',cache:'no-store',signal:controller?controller.signal:undefined});}
+   finally{if(timeout)clearTimeout(timeout);}
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const result=await response.json();
+   // response {success:true,data:{...}} অথবা সরাসরি {...} — দুই ধরনই গ্রহণ করবে।
+   const payload=result&&result.data&&typeof result.data==='object'?result.data:result;
+   if(!payload||typeof payload!=='object'||!payload.invoices)throw new Error('সার্ভারে ইনভয়েস ডেটা পাওয়া যায়নি');
+   activeServerUrl=baseUrl;
+   if(baseline===null){
+    const seed={};
+    Object.entries(payload.invoices||{}).forEach(([key,inv])=>{seed[key]={paid:numeric(inv?.paidAmount??inv?.paid_amount),status:isPaid(inv)};});
+    baseline=seed;safeStore(BASELINE_KEY,baseline);
+    renderInbox();
+   }else receiveSnapshot(payload);
+   const connectionType=baseUrl.includes('100.96.206.93')?'Tailscale':'Wi-Fi';
+   status.textContent='সার্ভার সংযুক্ত ('+connectionType+') • শেষ আপডেট: '+new Date().toLocaleTimeString('bn-BD');
+   if(showMessage)alert('ইনবক্স আপডেট হয়েছে');
+   return;
+  }catch(e){lastError=e&&e.name==='AbortError'?'সময় শেষ':(e.message||String(e));}
  }
+ activeServerUrl='';
+ status.textContent='সার্ভারে সংযোগ হয়নি। Wi-Fi ও Tailscale চালু আছে কি না দেখুন। ('+lastError+')';
 }
 function renderInbox(){
  const root=$('inboxList');if(!root)return;root.innerHTML='';
@@ -260,8 +272,8 @@ function receiptHtml(item){
  const date=new Date(item.date).toLocaleDateString('bn-BD');
  const monthYear=getReceiptMonthYear(item);
  return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+
- ' @page{size:auto;margin:0}*{box-sizing:border-box}body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;margin:0;padding:8px;font-size:12px}main{width:100%;max-width:320px;margin:0 auto;padding:8px 6px}header{text-align:center;border-bottom:1px dashed #444;padding:0 0 9px;margin-bottom:9px}h2{font-size:18px;margin:0 0 3px}header p{font-size:11px;margin:0}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:12px;margin:7px 0}.row span:first-child{flex:0 0 auto}.row b,.row strong{text-align:right;overflow-wrap:anywhere}.rule{border-top:1px dashed #777;margin:9px 0}.section-title{text-align:center;font-weight:700;margin:8px 0}.total{border-top:1px solid #333;padding-top:8px;margin-top:9px;font-size:14px;font-weight:700}.paid{font-weight:700}.foot{text-align:center;border-top:1px dashed #777;margin-top:12px;padding-top:9px;font-size:11px}</style></head><body><main>'+
- '<header><h2>নোয়াপাড়া বাজার</h2><p>বিল / পেমেন্ট রসিদ</p></header>'+
+ ' @page{size:auto;margin:0}*{box-sizing:border-box}body{font-family:system-ui,"Noto Sans Bengali",sans-serif;color:#111;margin:0;padding:8px;font-size:12px}main{width:100%;max-width:320px;margin:0 auto;padding:8px 6px}header{text-align:center;border-bottom:1px dashed #444;padding:0 0 9px;margin-bottom:9px}.receipt-logo{display:block;width:76px;height:76px;object-fit:contain;margin:0 auto 6px}h2{font-size:18px;margin:0 0 3px}header p{font-size:11px;margin:0}.row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-size:12px;margin:7px 0}.row span:first-child{flex:0 0 auto}.row b,.row strong{text-align:right;overflow-wrap:anywhere}.rule{border-top:1px dashed #777;margin:9px 0}.section-title{text-align:center;font-weight:700;margin:8px 0}.total{border-top:1px solid #333;padding-top:8px;margin-top:9px;font-size:14px;font-weight:700}.paid{font-weight:700}.foot{text-align:center;border-top:1px dashed #777;margin-top:12px;padding-top:9px;font-size:11px}</style></head><body><main>'+
+ '<header><img class="receipt-logo" src="logo.jpg" alt="নোয়াপাড়া বাজার লোগো"><h2>নোয়াপাড়া বাজার</h2><p>বিল / পেমেন্ট রসিদ</p></header>'+
  '<div class="row"><span>দোকানদারের নাম</span><b>'+esc(item.owner||item.shopName||'উল্লেখ নেই')+'</b></div>'+
  '<div class="row"><span>দোকানের নাম</span><b>'+esc(item.shopName||'উল্লেখ নেই')+'</b></div>'+
  '<div class="row"><span>ব্যবসার ধরন</span><b>'+esc(item.businessType||'উল্লেখ নেই')+'</b></div>'+
