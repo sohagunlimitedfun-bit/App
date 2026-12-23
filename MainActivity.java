@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private WebView printWebView;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService networkExecutor = Executors.newCachedThreadPool();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,8 +59,8 @@ public class MainActivity extends Activity {
                     URL target = new URL(url);
                     connection = (HttpURLConnection) target.openConnection();
                     connection.setRequestMethod("GET");
-                    connection.setConnectTimeout(8000);
-                    connection.setReadTimeout(12000);
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(30000);
                     connection.setUseCaches(false);
                     int code = connection.getResponseCode();
                     InputStream stream = (code >= 200 && code < 300) ? connection.getInputStream() : connection.getErrorStream();
