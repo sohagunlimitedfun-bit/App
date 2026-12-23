@@ -19,6 +19,7 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 #printReceipt{display:none}
 @media print{body{background:#fff;padding:0;color:#111}body>*{display:none!important}#printReceipt{display:block!important;max-width:320px;margin:0 auto;padding:14px 12px;font-family:system-ui,'Noto Sans Bengali',sans-serif;color:#111}#printReceipt .receipt-head{text-align:center;border-bottom:1px dashed #555;padding-bottom:10px;margin-bottom:10px}#printReceipt h2{font-size:19px;margin:0 0 3px;color:#111}#printReceipt .receipt-sub{font-size:12px;margin:0;color:#333}#printReceipt .receipt-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin:6px 0}#printReceipt .receipt-label{color:#333}#printReceipt .receipt-months{border-top:1px dashed #777;border-bottom:1px dashed #777;padding:8px 0;margin:10px 0}#printReceipt .receipt-month{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:3px 0}#printReceipt .receipt-total{font-weight:700;font-size:15px;border-top:1px solid #333;padding-top:8px;margin-top:8px}#printReceipt .receipt-foot{text-align:center;font-size:11px;margin-top:14px;border-top:1px dashed #777;padding-top:9px}}
 .tabs{display:flex;gap:8px;max-width:560px;margin:44px auto 16px}.tabs button{flex:1}.tabs button.active{background:#14532d}.inbox-card{background:#f8fafc;border:1px solid #dbe3ec;border-radius:12px;padding:13px;margin:10px 0}.inbox-top{display:flex;gap:8px;align-items:flex-start}.inbox-top input{width:auto;margin-top:4px}.inbox-meta{font-size:13px;color:#64748b;margin-top:5px}.inbox-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.inbox-actions button{flex:1}.status-printed{color:#15803d;font-weight:700}.status-unprinted{color:#b91c1c;font-weight:700}.muted{color:#64748b}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.toolbar button{flex:1}.empty{padding:24px;text-align:center;color:#64748b;background:#f8fafc;border-radius:12px}.hidden{display:none!important}
+.connection-mode{display:flex;gap:10px;margin:12px 0}.connection-mode button{flex:1;background:#e5e7eb;color:#1f2937;border:2px solid #cbd5e1}.connection-mode button.mode-selected{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700}
 @media(max-width:420px){body{padding:10px}.tabs{margin:28px auto 12px}main{padding:15px}.actions{gap:7px}.actions button{padding:11px 8px;font-size:14px}.toolbar button{padding:10px 8px;font-size:13px}}
 </style>
 </head>
@@ -43,6 +44,7 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 </main>
 <main id="inboxPanel" class="hidden">
 <h2>Payment Inbox</h2><p class="sub">ওয়েবসাইটে Paid করা বিল এখানে দেখা যাবে</p>
+<div class="connection-mode" aria-label="সার্ভার সংযোগ নির্বাচন"><button type="button" id="modeT" onclick="setConnectionMode('T')">T — Tailscale</button><button type="button" id="modeW" onclick="setConnectionMode('W')">W — Wi-Fi</button></div>
 <div class="toolbar"><button type="button" onclick="refreshInbox(true)">রিফ্রেশ</button><button type="button" class="secondary" onclick="deleteSelected()">নির্বাচিত মুছুন</button><button type="button" class="print" onclick="selectAllInbox()">সব নির্বাচন</button></div>
 <div id="connectionStatus" class="inbox-meta">সার্ভারের সঙ্গে সংযোগ হচ্ছে...</div>
 <div id="inboxList"></div>
@@ -53,7 +55,10 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 const selected=[];
 const amounts={};
 const $=id=>document.getElementById(id);
-const SERVER_URLS=['http://100.96.206.93:3000','http://192.168.0.182:3000'];
+const SERVER_ENDPOINTS={T:'http://100.96.206.93:3000',W:'http://192.168.0.182:3000'};
+const CONNECTION_MODE_KEY='noapara_connection_mode_v1';
+let connectionMode=localStorage.getItem(CONNECTION_MODE_KEY)==='W'?'W':'T';
+let connectedMode=null;
 let activeServerUrl='';
 let inboxRefreshing=false;
 const INBOX_KEY='noapara_payment_inbox_v1';
@@ -217,13 +222,30 @@ function receiveSnapshot(data){
  saveInbox();
  renderInbox();
 }
+function updateConnectionModeUI(){
+ const t=$('modeT'),w=$('modeW');
+ if(!t||!w)return;
+ t.classList.toggle('mode-selected',connectionMode==='T');
+ w.classList.toggle('mode-selected',connectionMode==='W');
+ t.textContent='T — Tailscale'+(connectedMode==='T'?' ✓':'');
+ w.textContent='W — Wi-Fi'+(connectedMode==='W'?' ✓':'');
+}
+function setConnectionMode(mode){
+ if(mode!=='T'&&mode!=='W')return;
+ connectionMode=mode;
+ try{localStorage.setItem(CONNECTION_MODE_KEY,mode);}catch(e){}
+ connectedMode=null;
+ updateConnectionModeUI();
+ refreshInbox(true);
+}
+
 async function refreshInbox(showMessage){
  if(inboxRefreshing)return;
  inboxRefreshing=true;
  const status=$('connectionStatus');
  let lastError='অজানা সমস্যা';
- for(const baseUrl of SERVER_URLS){
-  try{
+ const baseUrl=SERVER_ENDPOINTS[connectionMode];
+ try{
    // প্রথমে বাসার Wi-Fi, সেটি না পেলে Tailscale দিয়ে চেষ্টা করবে।
    const controller=typeof AbortController!=='undefined'?new AbortController():null;
    const timeout=controller?setTimeout(()=>controller.abort(),70000):null;
@@ -247,19 +269,22 @@ async function refreshInbox(showMessage){
    if(!payload||typeof payload!=='object'||!payload.invoices)throw new Error('সার্ভারে ইনভয়েস ডেটা পাওয়া যায়নি');
    cacheShops(payload);
    activeServerUrl=baseUrl;
+   connectedMode=connectionMode;
+   updateConnectionModeUI();
    if(baseline===null){
     const seed={};
     Object.entries(payload.invoices||{}).forEach(([key,inv])=>{seed[key]={paid:numeric(inv?.paidAmount??inv?.paid_amount),status:isPaid(inv)};});
     baseline=seed;safeStore(BASELINE_KEY,baseline);
     renderInbox();
    }else receiveSnapshot(payload);
-   const connectionType=baseUrl.includes('100.96.206.93')?'Tailscale':'Wi-Fi';
+   const connectionType=connectionMode==='T'?'Tailscale':'Wi-Fi';
    status.textContent='সার্ভার সংযুক্ত ('+connectionType+') • শেষ আপডেট: '+new Date().toLocaleTimeString('bn-BD');
    if(showMessage)alert('ইনবক্স আপডেট হয়েছে');
    inboxRefreshing=false;
    return;
-  }catch(e){lastError=e&&e.name==='AbortError'?'সময় শেষ':(e.message||String(e));}
- }
+ }catch(e){lastError=e&&e.name==='AbortError'?'সময় শেষ':(e.message||String(e));}
+ connectedMode=null;
+ updateConnectionModeUI();
  activeServerUrl='';
  status.textContent='সার্ভারে সংযোগ হয়নি। Wi-Fi ও Tailscale চালু আছে কি না দেখুন। ('+lastError+')';
  inboxRefreshing=false;
@@ -356,6 +381,7 @@ function deleteSelected(){
 }
 renderInbox();
 update();
+updateConnectionModeUI();
 refreshInbox(false);
 setInterval(()=>{if(document.visibilityState==='visible')refreshInbox(false);},30000);
 </script>

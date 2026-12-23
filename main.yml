@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Payment SMS APK
 
 on:
   workflow_dispatch:
@@ -14,15 +14,21 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Set up JDK
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare Android project
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Prepare Android Project
         run: |
           mkdir -p app/src/main/assets
           mkdir -p app/src/main/res/mipmap
@@ -32,7 +38,7 @@ jobs:
           cp AndroidManifest.xml app/src/main/AndroidManifest.xml
           cp MainActivity.java app/src/main/java/com/noapara/paymentsms/MainActivity.java
           cp index.html app/src/main/assets/index.html
-
+          cp logo.jpg app/src/main/assets/logo.jpg
           cp ic_launcher.png app/src/main/res/mipmap/ic_launcher.png
 
           cat > build.gradle <<'EOF'
@@ -41,7 +47,7 @@ jobs:
           }
           EOF
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -52,5 +58,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Noapara-Payment-SMS-APK
+          name: Payment-SMS-APK
           path: app/build/outputs/apk/debug/app-debug.apk
