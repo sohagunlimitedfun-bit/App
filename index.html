@@ -53,7 +53,7 @@ button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:7
 const selected=[];
 const amounts={};
 const $=id=>document.getElementById(id);
-const SERVER_URLS=['http://192.168.0.182:3000','http://100.96.206.93:3000'];
+const SERVER_URLS=['http://100.96.206.93:3000','http://192.168.0.182:3000'];
 let activeServerUrl='';
 let inboxRefreshing=false;
 const INBOX_KEY='noapara_payment_inbox_v1';
@@ -226,12 +226,12 @@ async function refreshInbox(showMessage){
   try{
    // প্রথমে বাসার Wi-Fi, সেটি না পেলে Tailscale দিয়ে চেষ্টা করবে।
    const controller=typeof AbortController!=='undefined'?new AbortController():null;
-   const timeout=controller?setTimeout(()=>controller.abort(),45000):null;
+   const timeout=controller?setTimeout(()=>controller.abort(),70000):null;
    let result;
    if(window.AndroidBridge&&typeof AndroidBridge.fetchUrl==='function'){
     result=await new Promise((resolve,reject)=>{
      const callback='__api_'+Date.now()+'_'+Math.random().toString(36).slice(2);
-     const timer=setTimeout(()=>{delete window[callback];reject(new Error('সময় শেষ: '+baseUrl));},45000);
+     const timer=setTimeout(()=>{delete window[callback];reject(new Error('সময় শেষ: '+baseUrl));},70000);
      window[callback]=(ok,body)=>{clearTimeout(timer);delete window[callback];if(ok){try{resolve(JSON.parse(body));}catch(e){reject(e);}}else reject(new Error(body||'নেটওয়ার্ক সমস্যা'));};
      AndroidBridge.fetchUrl(baseUrl+'/api/data',callback);
     });
